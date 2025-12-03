@@ -1,0 +1,12 @@
+pip install fastapi uvicorn sqlalchemy mysql-connector-python python-dotenv
+pip install passlib[bcrypt]
+pip install fastapi uvicorn sqlalchemy mysql-connector-python passlib[bcrypt] python-jose
+pip install pydantic[email]
+npm install jwt-decode@3
+npm install -D tailwindcss postcss autoprefixer
+npx tailwindcss init -p
+npm install @tailwindcss/vite
+npm install axios react-router-dom jwt-decode
+npm install -D tailwindcss postcss autoprefixer @tailwindcss/vite
+npm install lucide-react
+
