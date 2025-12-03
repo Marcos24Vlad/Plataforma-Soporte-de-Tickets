@@ -1,0 +1,3 @@
+El objetivo de este proyecto es proponer una solución eficiente para la gestión y seguimiento de tickets en la empresa Solid Konection, optimizando la atención y resolución de fallas técnicas dentro del área de soporte. Esta plataforma busca mejorar el flujo de comunicación entre usuarios y personal técnico, reduciendo tiempos de respuesta y centralizando la información.
+
+La aplicación fue desarrollada utilizando React para la construcción del frontend, Tailwind CSS para el diseño de la interfaz y JavaScript para la lógica del controlador que interactúa con la base de datos SQL. Se implementó el patrón MVC para mantener una estructura más ordenada, escalable y coherente con buenas prácticas de desarrollo, además de ser un flujo de trabajo cómodo y eficiente para mí
