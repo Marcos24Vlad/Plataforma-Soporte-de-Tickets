@@ -149,7 +149,7 @@ def get_tickets(
     query = db.query(Ticket)
     
     # ⭐ FILTRAR POR ROL - CLIENTE SOLO VE SUS TICKETS
-    if current_user.rol.value == "cliente":
+    if current_user.rol == "cliente":
         query = query.filter(Ticket.cliente_id == current_user.id)
     # Admin y técnico ven todos
     
@@ -188,7 +188,7 @@ def get_ticket(
         raise HTTPException(status_code=404, detail="Ticket no encontrado")
     
     # ⭐ VERIFICAR PERMISOS - CLIENTE SOLO VE SUS TICKETS
-    if current_user.rol.value == "cliente" and ticket.cliente_id != current_user.id:
+    if current_user.rol == "cliente" and ticket.cliente_id != current_user.id:
         raise HTTPException(status_code=403, detail="No tienes permiso para ver este ticket")
     
     return ticket
@@ -215,7 +215,7 @@ def update_ticket(
         raise HTTPException(status_code=404, detail="Ticket no encontrado")
 
     # Validaciones según el rol
-    if current_user.rol.value == "cliente":
+    if current_user.rol == "cliente":
         if ticket.cliente_id != current_user.id:
             raise HTTPException(status_code=403, detail="No puedes modificar tickets de otros clientes")
         if ticket.estado != EstadoEnum.pendiente:

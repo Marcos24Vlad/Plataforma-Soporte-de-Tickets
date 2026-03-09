@@ -2,10 +2,11 @@ from fastapi import FastAPI
 from fastapi.staticfiles import StaticFiles
 from fastapi.middleware.cors import CORSMiddleware
 import os
+import app.routers.admin_import as admin_import
 
-# Importar tus routers
-from app.routers import tickets, attachments, auth, users, comments
-# ... otros imports que tengas
+# ==========================================================
+# APP FASTAPI (Solo una vez)
+# ==========================================================
 
 app = FastAPI(
     title="Sistema de Tickets",
@@ -13,35 +14,49 @@ app = FastAPI(
     version="1.0.0"
 )
 
-# 👇 CORS VA AQUÍ
+# ==========================================================
+# CORS (Aquí va)
+# ==========================================================
+
 app.add_middleware(
     CORSMiddleware,
     allow_origins=[
-        "http://localhost:5173",
-        "http://127.0.0.1:5173"
+        "http://localhost:5173",  # Tu frontend en Vite
+        "http://localhost:3000",  # Por si usas otro puerto
+        "http://127.0.0.1:5173",
     ],
     allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
+    allow_methods=["*"],  # Permite todos los métodos (GET, POST, PUT, DELETE, etc.)
+    allow_headers=["*"],  # Permite todos los headers
 )
 
+# ==========================================================
+# ARCHIVOS ESTÁTICOS (UPLOADS)
+# ==========================================================
 
-
-# ⭐ MONTAR LA CARPETA DE UPLOADS COMO ARCHIVOS ESTÁTICOS
 UPLOAD_DIR = "uploads"
 if not os.path.exists(UPLOAD_DIR):
     os.makedirs(UPLOAD_DIR)
 
-# Esto permite acceder a los archivos en: http://tu-api.com/uploads/nombre_archivo.jpg
 app.mount("/uploads", StaticFiles(directory=UPLOAD_DIR), name="uploads")
 
-# Incluir routers
+# ==========================================================
+# ROUTERS
+# ==========================================================
+
+from app.routers import tickets, attachments, auth, users, comments, clientes_info
+
 app.include_router(auth.router)
 app.include_router(users.router)
 app.include_router(tickets.router)
 app.include_router(attachments.router)
 app.include_router(comments.router)
-# ... otros routers
+app.include_router(clientes_info.router)
+app.include_router(admin_import.router)
+
+# ==========================================================
+# RUTAS BASE
+# ==========================================================
 
 @app.get("/")
 def root():
@@ -50,7 +65,6 @@ def root():
         "version": "1.0.0",
         "docs": "/docs"
     }
-
 
 @app.get("/health")
 def health_check():

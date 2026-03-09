@@ -78,7 +78,7 @@ def get_current_user(token: str = Depends(oauth2_scheme), db: Session = Depends(
 # --- DECORADOR PARA ROLES ---
 def role_required(roles: list[str]):
     def decorator(current_user: User = Depends(get_current_user)):
-        if current_user.rol.value not in roles:
+        if current_user.rol not in roles:
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,
                 detail=f"Acceso denegado. Requiere rol: {roles}",
@@ -89,6 +89,6 @@ def role_required(roles: list[str]):
 
 # --- ACCESOS RÁPIDOS ---
 def admin_required(current_user: User = Depends(get_current_user)):
-    if current_user.rol.value != "admin":
+    if current_user.rol != "admin":
         raise HTTPException(status_code=403, detail="Solo administradores pueden realizar esta acción")
     return current_user

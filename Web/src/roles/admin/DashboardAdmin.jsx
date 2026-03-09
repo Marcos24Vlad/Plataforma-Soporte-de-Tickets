@@ -26,10 +26,11 @@ import {
   LogOut,
   ChevronLeft,
   ChevronRight,
+  Upload,
+  Download,
+  FileSpreadsheet,
 } from "lucide-react";
 import { useNavigate } from "react-router-dom";
-
-
 
 const COLORS = {
   konexion: "#F05A22",
@@ -58,28 +59,33 @@ const DashboardAdmin = () => {
     nombre: "",
     email: "",
     contraseña: "",
-    rol: "tecnico",
+    rol: "cliente",
+    // Campos adicionales para cliente
+    nombre_usuario: "",
+    estado_servicio: "activo",
+    plan_internet: "",
+    direccion: "",
   });
 
-  // New: user-specific search & role filter & pagination
+  // Estados para importación masiva
+  const [showImportModal, setShowImportModal] = useState(false);
+  const [importFile, setImportFile] = useState(null);
+  const [importing, setImporting] = useState(false);
+
   const [userSearch, setUserSearch] = useState("");
-  const [userRoleFilter, setUserRoleFilter] = useState("todos"); // todos, cliente, tecnico, admin
+  const [userRoleFilter, setUserRoleFilter] = useState("todos");
   const [userPage, setUserPage] = useState(1);
   const userPageSize = 9;
 
-  // fetch on mount
   useEffect(() => {
     fetchTickets();
     fetchUsers();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // If the logged-in user is admin, refresh users when `user` changes
   useEffect(() => {
     if (user && user.rol === "admin") {
       fetchUsers();
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [user]);
 
   const handleLogout = () => {
@@ -199,7 +205,6 @@ const DashboardAdmin = () => {
   const fetchUsers = async () => {
     try {
       const token = localStorage.getItem("token");
-      // Usar la base que ya tenías (nota: en otras llamadas usas rutas relativas)
       const response = await api.get("/users/", {
         headers: {
           Authorization: `Bearer ${token}`,
@@ -213,25 +218,50 @@ const DashboardAdmin = () => {
 
   const handleCreateUser = async () => {
     if (!userForm.nombre || !userForm.email || !userForm.contraseña) {
-      alert("Por favor completa todos los campos");
+      alert("Por favor completa todos los campos obligatorios");
       return;
     }
+
+    // Validar campos adicionales según el rol
+    if (userForm.rol === "cliente") {
+      if (!userForm.nombre_usuario || !userForm.plan_internet || !userForm.direccion) {
+        alert("Por favor completa todos los campos de cliente");
+        return;
+      }
+    }
+
     try {
-      await api.post(
-        "/users/",
-        {
-          nombre: userForm.nombre,
-          email: userForm.email,
-          contraseña: userForm.contraseña,
-          rol: userForm.rol,
-        },
-        {
-          headers: { Authorization: `Bearer ${localStorage.getItem("token")}` },
-        }
-      );
+      const userData = {
+        nombre: userForm.nombre,
+        email: userForm.email,
+        contraseña: userForm.contraseña,
+        rol: userForm.rol,
+      };
+
+      // Si es cliente, agregar campos adicionales
+      if (userForm.rol === "cliente") {
+        userData.nombre_usuario = userForm.nombre_usuario;
+        userData.estado_servicio = userForm.estado_servicio;
+        userData.plan_internet = userForm.plan_internet;
+        userData.direccion = userForm.direccion;
+      }
+
+      await api.post("/users/", userData, {
+        headers: { Authorization: `Bearer ${localStorage.getItem("token")}` },
+      });
+      
       fetchUsers();
       setShowUserModal(false);
-      setUserForm({ nombre: "", email: "", contraseña: "", rol: "tecnico" });
+      setUserForm({
+        nombre: "",
+        email: "",
+        contraseña: "",
+        rol: "cliente",
+        nombre_usuario: "",
+        estado_servicio: "activo",
+        plan_internet: "",
+        direccion: "",
+      });
       alert("Usuario creado exitosamente");
     } catch (err) {
       console.error(err);
@@ -248,18 +278,35 @@ const DashboardAdmin = () => {
         rol: userForm.rol,
       };
 
-      // Solo incluir contraseña si no está vacía
       if (userForm.contraseña) {
         updateData.contraseña = userForm.contraseña;
+      }
+
+      // Si es cliente, agregar campos adicionales
+      if (userForm.rol === "cliente") {
+        updateData.nombre_usuario = userForm.nombre_usuario;
+        updateData.estado_servicio = userForm.estado_servicio;
+        updateData.plan_internet = userForm.plan_internet;
+        updateData.direccion = userForm.direccion;
       }
 
       await api.put(`/users/${editingUser.id}`, updateData, {
         headers: { Authorization: `Bearer ${localStorage.getItem("token")}` },
       });
+      
       fetchUsers();
       setEditingUser(null);
       setShowUserModal(false);
-      setUserForm({ nombre: "", email: "", contraseña: "", rol: "tecnico" });
+      setUserForm({
+        nombre: "",
+        email: "",
+        contraseña: "",
+        rol: "cliente",
+        nombre_usuario: "",
+        estado_servicio: "activo",
+        plan_internet: "",
+        direccion: "",
+      });
       alert("Usuario actualizado exitosamente");
     } catch (err) {
       console.error(err);
@@ -282,6 +329,79 @@ const DashboardAdmin = () => {
     }
   };
 
+  // ===============================
+  // IMPORTACIÓN MASIVA
+  // ===============================
+  const handleImportUsers = async () => {
+    if (!importFile) {
+      alert("Por favor selecciona un archivo");
+      return;
+    }
+
+    setImporting(true);
+    try {
+      const formData = new FormData();
+      formData.append("file", importFile);
+
+      await api.post("/users/import", formData, {
+        headers: {
+          Authorization: `Bearer ${localStorage.getItem("token")}`,
+          "Content-Type": "multipart/form-data",
+        },
+      });
+
+      alert("Usuarios importados exitosamente");
+      setShowImportModal(false);
+      setImportFile(null);
+      fetchUsers();
+    } catch (err) {
+      console.error(err);
+      alert(err.response?.data?.detail || "Error al importar usuarios");
+    } finally {
+      setImporting(false);
+    }
+  };
+
+  const downloadTemplate = () => {
+    // Crear CSV de ejemplo
+    const headers = [
+      "nombre",
+      "nombre_usuario",
+      "email",
+      "contraseña",
+      "rol",
+      "estado_servicio",
+      "plan_internet",
+      "direccion",
+    ];
+    
+    const example = [
+      "Juan Pérez",
+      "juan.perez",
+      "juan@ejemplo.com",
+      "contraseña123",
+      "cliente",
+      "activo",
+      "100 Mbps",
+      "Calle Principal 123",
+    ];
+
+    const csvContent = [
+      headers.join(","),
+      example.join(","),
+    ].join("\n");
+
+    const blob = new Blob([csvContent], { type: "text/csv;charset=utf-8;" });
+    const link = document.createElement("a");
+    const url = URL.createObjectURL(blob);
+    link.setAttribute("href", url);
+    link.setAttribute("download", "plantilla_usuarios.csv");
+    link.style.visibility = "hidden";
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+  };
+
   const openEditModal = (user) => {
     setEditingUser(user);
     setUserForm({
@@ -289,13 +409,26 @@ const DashboardAdmin = () => {
       email: user.email,
       contraseña: "",
       rol: user.rol,
+      nombre_usuario: user.nombre_usuario || "",
+      estado_servicio: user.estado_servicio || "activo",
+      plan_internet: user.plan_internet || "",
+      direccion: user.direccion || "",
     });
     setShowUserModal(true);
   };
 
   const openCreateModal = () => {
     setEditingUser(null);
-    setUserForm({ nombre: "", email: "", contraseña: "", rol: "tecnico" });
+    setUserForm({
+      nombre: "",
+      email: "",
+      contraseña: "",
+      rol: "cliente",
+      nombre_usuario: "",
+      estado_servicio: "activo",
+      plan_internet: "",
+      direccion: "",
+    });
     setShowUserModal(true);
   };
 
@@ -343,7 +476,6 @@ const DashboardAdmin = () => {
     return colors[rol] || colors.cliente;
   };
 
-  // Tickets filtering (kept)
   const filteredTickets = tickets.filter((t) => {
     const matchesFilter =
       filter === "todos" || t.estado?.toLowerCase() === filter;
@@ -353,7 +485,6 @@ const DashboardAdmin = () => {
     return matchesFilter && matchesSearch;
   });
 
-  // Users filtering: useMemo for perf
   const filteredUsers = useMemo(() => {
     return users
       .filter((u) => {
@@ -371,7 +502,6 @@ const DashboardAdmin = () => {
       .sort((a, b) => a.nombre?.localeCompare(b.nombre || "") || 0);
   }, [users, userSearch, userRoleFilter]);
 
-  // Pagination for users
   const userTotalPages = Math.max(
     1,
     Math.ceil(filteredUsers.length / userPageSize)
@@ -381,7 +511,6 @@ const DashboardAdmin = () => {
     userPage * userPageSize
   );
 
-  // Reset page when filters/search change
   useEffect(() => {
     setUserPage(1);
   }, [userSearch, userRoleFilter]);
@@ -390,7 +519,6 @@ const DashboardAdmin = () => {
     {
       label: "Total Tickets",
       value: tickets.length,
-      // usamos inline style para aplicar el color Konexion
       color: COLORS.konexion,
       icon: Ticket,
     },
@@ -417,7 +545,6 @@ const DashboardAdmin = () => {
   return (
     <div
       className="min-h-screen p-6"
-      // Fondo general blanco puro
       style={{ background: COLORS.white }}
     >
       {/* Header */}
@@ -435,7 +562,6 @@ const DashboardAdmin = () => {
             <div>
               <h1
                 className="text-4xl font-bold flex items-center gap-3"
-                // Texto en negro sólido
                 style={{ color: COLORS.black }}
               >
                 Panel de Administrador
@@ -449,7 +575,6 @@ const DashboardAdmin = () => {
           <div className="flex items-center gap-4">
             <div
               className="flex items-center gap-3 px-6 py-3 rounded-2xl shadow-lg border-2"
-              // tarjeta admin en negro fondo, texto blanco y borde naranja
               style={{
                 background: COLORS.black,
                 borderColor: COLORS.konexion,
@@ -577,7 +702,6 @@ const DashboardAdmin = () => {
                 boxShadow: "0 6px 20px rgba(0,0,0,0.06)",
               }}
             >
-              {/* Search & Filters */}
               <div
                 className="p-6 border-b"
                 style={{
@@ -637,7 +761,6 @@ const DashboardAdmin = () => {
                 </div>
               </div>
 
-              {/* Tickets List */}
               <div className="p-6">
                 {loading ? (
                   <div className="flex items-center justify-center py-12">
@@ -961,21 +1084,34 @@ const DashboardAdmin = () => {
                 <UserCog className="w-7 h-7" style={{ color: COLORS.konexion }} />
                 Gestión de Usuarios
               </h2>
-              <button
-                onClick={openCreateModal}
-                className="flex items-center gap-2 px-4 py-2 rounded-xl font-semibold transition shadow-lg"
-                style={{
-                  background: COLORS.konexion,
-                  color: COLORS.white,
-                  border: `1px solid ${COLORS.black}`,
-                }}
-              >
-                <Plus className="w-5 h-5" />
-                Nuevo Usuario
-              </button>
+              <div className="flex gap-3">
+                <button
+                  onClick={() => setShowImportModal(true)}
+                  className="flex items-center gap-2 px-4 py-2 rounded-xl font-semibold transition shadow-lg"
+                  style={{
+                    background: COLORS.black,
+                    color: COLORS.white,
+                    border: `2px solid ${COLORS.konexion}`,
+                  }}
+                >
+                  <Upload className="w-5 h-5" />
+                  Importar Clientes
+                </button>
+                <button
+                  onClick={openCreateModal}
+                  className="flex items-center gap-2 px-4 py-2 rounded-xl font-semibold transition shadow-lg"
+                  style={{
+                    background: COLORS.konexion,
+                    color: COLORS.white,
+                    border: `1px solid ${COLORS.black}`,
+                  }}
+                >
+                  <Plus className="w-5 h-5" />
+                  Nuevo Usuario
+                </button>
+              </div>
             </div>
 
-            {/* Role Tabs + Search */}
             <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
               <div className="flex items-center gap-2 flex-wrap">
                 {[
@@ -1007,7 +1143,6 @@ const DashboardAdmin = () => {
                 ))}
               </div>
 
-              {/* Search Users */}
               <div className="relative w-full md:w-64">
                 <Search className="w-5 h-5 absolute left-3 top-1/2 transform -translate-y-1/2 text-slate-400" />
                 <input
@@ -1025,7 +1160,6 @@ const DashboardAdmin = () => {
             </div>
           </div>
 
-          {/* Users List */}
           <div className="p-6 grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
             {userPageItems.length === 0 ? (
               <div className="col-span-full text-center py-10">
@@ -1097,7 +1231,6 @@ const DashboardAdmin = () => {
             )}
           </div>
 
-          {/* Pagination */}
           {userTotalPages > 1 && (
             <div className="flex justify-center items-center gap-4 py-6">
               <button
@@ -1134,10 +1267,127 @@ const DashboardAdmin = () => {
         </div>
       )}
 
-      {/* USER MODAL */}
-      {showUserModal && (
+      {/* MODAL DE IMPORTACIÓN MASIVA */}
+      {showImportModal && (
         <div className="fixed inset-0 bg-black/50 flex items-center justify-center p-4 z-[999]">
-          <div className="bg-white w-full max-w-md rounded-3xl p-6 shadow-xl border-2" style={{ borderColor: COLORS.konexion }}>
+          <div className="bg-white w-full max-w-lg rounded-3xl p-6 shadow-xl border-2" style={{ borderColor: COLORS.konexion }}>
+            <h2 className="text-xl font-bold mb-4 flex items-center gap-2" style={{ color: COLORS.black }}>
+              <FileSpreadsheet className="w-6 h-6" style={{ color: COLORS.konexion }} />
+              Importar Clientes Masivamente
+            </h2>
+
+            <div className="space-y-4">
+              <div className="bg-blue-50 border-2 border-blue-200 rounded-xl p-4">
+                <p className="text-sm text-blue-800 font-medium mb-2">📋 Instrucciones:</p>
+                <ul className="text-sm text-blue-700 space-y-1 list-disc list-inside">
+                  <li>El archivo debe ser Excel (.xlsx, .xls) o CSV (.csv)</li>
+                  <li>Debe contener las columnas requeridas</li>
+                  <li>El rol debe ser "cliente" para todos</li>
+                  <li>Los emails duplicados serán omitidos</li>
+                </ul>
+              </div>
+
+              <button
+                onClick={downloadTemplate}
+                className="w-full flex items-center justify-center gap-2 px-4 py-3 rounded-xl font-medium transition"
+                style={{
+                  background: "#f0f9ff",
+                  color: "#0369a1",
+                  border: "2px solid #0ea5e9",
+                }}
+              >
+                <Download className="w-5 h-5" />
+                Descargar Plantilla CSV
+              </button>
+
+              <div className="border-2 border-dashed rounded-xl p-6 text-center" style={{ borderColor: COLORS.konexion }}>
+                <input
+                  type="file"
+                  accept=".xlsx,.xls,.csv"
+                  onChange={(e) => setImportFile(e.target.files[0])}
+                  className="hidden"
+                  id="file-upload"
+                />
+                <label
+                  htmlFor="file-upload"
+                  className="cursor-pointer flex flex-col items-center gap-3"
+                >
+                  <div
+                    className="w-16 h-16 rounded-full flex items-center justify-center"
+                    style={{ background: "#fff8f5" }}
+                  >
+                    <Upload className="w-8 h-8" style={{ color: COLORS.konexion }} />
+                  </div>
+                  <div>
+                    <p className="font-semibold" style={{ color: COLORS.black }}>
+                      {importFile ? importFile.name : "Seleccionar archivo"}
+                    </p>
+                    <p className="text-sm text-slate-500 mt-1">
+                      Excel o CSV con datos de clientes
+                    </p>
+                  </div>
+                </label>
+              </div>
+
+              {importFile && (
+                <div className="bg-green-50 border-2 border-green-200 rounded-xl p-3 flex items-center gap-3">
+                  <CheckCircle className="w-5 h-5 text-green-600" />
+                  <span className="text-sm font-medium text-green-800">
+                    Archivo seleccionado: {importFile.name}
+                  </span>
+                </div>
+              )}
+            </div>
+
+            <div className="flex justify-end gap-3 mt-6">
+              <button
+                onClick={() => {
+                  setShowImportModal(false);
+                  setImportFile(null);
+                }}
+                disabled={importing}
+                className="px-4 py-2 rounded-xl"
+                style={{
+                  border: "2px solid rgba(0,0,0,0.06)",
+                  background: COLORS.white,
+                  color: COLORS.black,
+                }}
+              >
+                <X className="w-4 h-4 inline mr-1" /> Cancelar
+              </button>
+
+              <button
+                onClick={handleImportUsers}
+                disabled={!importFile || importing}
+                className="px-4 py-2 rounded-xl flex items-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed"
+                style={{
+                  background: importFile && !importing ? COLORS.konexion : "#ccc",
+                  color: COLORS.white,
+                  border: `1px solid ${COLORS.black}`,
+                }}
+              >
+                {importing ? (
+                  <>
+                    <div
+                      className="animate-spin rounded-full h-4 w-4 border-2 border-white border-t-transparent"
+                    ></div>
+                    Importando...
+                  </>
+                ) : (
+                  <>
+                    <Upload className="w-4 h-4" /> Importar
+                  </>
+                )}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* MODAL DE USUARIO (CREAR/EDITAR) */}
+      {showUserModal && (
+        <div className="fixed inset-0 bg-black/50 flex items-center justify-center p-4 z-[999] overflow-y-auto">
+          <div className="bg-white w-full max-w-2xl rounded-3xl p-6 shadow-xl border-2 my-8" style={{ borderColor: COLORS.konexion }}>
             <h2 className="text-xl font-bold mb-4 flex items-center gap-2" style={{ color: COLORS.black }}>
               {editingUser ? (
                 <>
@@ -1151,59 +1401,142 @@ const DashboardAdmin = () => {
             </h2>
 
             <div className="space-y-4">
-              <input
-                type="text"
-                placeholder="Nombre"
-                value={userForm.nombre}
-                onChange={(e) =>
-                  setUserForm({ ...userForm, nombre: e.target.value })
-                }
-                className="w-full rounded-xl px-4 py-2"
-                style={{ border: "2px solid rgba(0,0,0,0.06)", color: COLORS.black }}
-              />
-              <input
-                type="email"
-                placeholder="Email"
-                value={userForm.email}
-                onChange={(e) =>
-                  setUserForm({ ...userForm, email: e.target.value })
-                }
-                className="w-full rounded-xl px-4 py-2"
-                style={{ border: "2px solid rgba(0,0,0,0.06)", color: COLORS.black }}
-              />
+              {/* Campos básicos para todos */}
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <input
+                  type="text"
+                  placeholder="Nombre completo *"
+                  value={userForm.nombre}
+                  onChange={(e) =>
+                    setUserForm({ ...userForm, nombre: e.target.value })
+                  }
+                  className="w-full rounded-xl px-4 py-2"
+                  style={{ border: "2px solid rgba(0,0,0,0.06)", color: COLORS.black }}
+                />
+                <input
+                  type="email"
+                  placeholder="Email *"
+                  value={userForm.email}
+                  onChange={(e) =>
+                    setUserForm({ ...userForm, email: e.target.value })
+                  }
+                  className="w-full rounded-xl px-4 py-2"
+                  style={{ border: "2px solid rgba(0,0,0,0.06)", color: COLORS.black }}
+                />
+              </div>
 
-              <input
-                type="password"
-                placeholder={editingUser ? "Nueva contraseña (opcional)" : "Contraseña"}
-                value={userForm.contraseña}
-                onChange={(e) =>
-                  setUserForm({ ...userForm, contraseña: e.target.value })
-                }
-                className="w-full rounded-xl px-4 py-2"
-                style={{ border: "2px solid rgba(0,0,0,0.06)", color: COLORS.black }}
-              />
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <input
+                  type="password"
+                  placeholder={editingUser ? "Nueva contraseña (opcional)" : "Contraseña *"}
+                  value={userForm.contraseña}
+                  onChange={(e) =>
+                    setUserForm({ ...userForm, contraseña: e.target.value })
+                  }
+                  className="w-full rounded-xl px-4 py-2"
+                  style={{ border: "2px solid rgba(0,0,0,0.06)", color: COLORS.black }}
+                />
 
-              <select
-                value={userForm.rol}
-                onChange={(e) =>
-                  setUserForm({ ...userForm, rol: e.target.value })
-                }
-                className="w-full rounded-xl px-4 py-2"
-                style={{ border: "2px solid rgba(0,0,0,0.06)", color: COLORS.black }}
-              >
-                <option value="cliente">Cliente</option>
-                <option value="tecnico">Técnico</option>
-                <option value="admin">Administrador</option>
-              </select>
+                <select
+                  value={userForm.rol}
+                  onChange={(e) =>
+                    setUserForm({ ...userForm, rol: e.target.value })
+                  }
+                  className="w-full rounded-xl px-4 py-2"
+                  style={{ border: "2px solid rgba(0,0,0,0.06)", color: COLORS.black }}
+                >
+                  <option value="cliente">Cliente</option>
+                  <option value="tecnico">Técnico</option>
+                  <option value="admin">Administrador</option>
+                </select>
+              </div>
+
+              {/* Campos adicionales SOLO para clientes */}
+              {userForm.rol === "cliente" && (
+                <>
+                  <div className="border-t-2 pt-4 mt-4" style={{ borderColor: "rgba(0,0,0,0.06)" }}>
+                    <h3 className="font-semibold mb-3 flex items-center gap-2" style={{ color: COLORS.konexion }}>
+                      <User className="w-5 h-5" />
+                      Información de Cliente
+                    </h3>
+
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                      <input
+                        type="text"
+                        placeholder="Nombre de usuario *"
+                        value={userForm.nombre_usuario}
+                        onChange={(e) =>
+                          setUserForm({ ...userForm, nombre_usuario: e.target.value })
+                        }
+                        className="w-full rounded-xl px-4 py-2"
+                        style={{ border: "2px solid rgba(0,0,0,0.06)", color: COLORS.black }}
+                      />
+
+                      <select
+                        value={userForm.estado_servicio}
+                        onChange={(e) =>
+                          setUserForm({ ...userForm, estado_servicio: e.target.value })
+                        }
+                        className="w-full rounded-xl px-4 py-2"
+                        style={{ border: "2px solid rgba(0,0,0,0.06)", color: COLORS.black }}
+                      >
+                        <option value="activo">Activo</option>
+                        <option value="suspendido">Suspendido</option>
+                        <option value="cancelado">Cancelado</option>
+                      </select>
+                    </div>
+
+                    <div className="grid grid-cols-1 gap-4 mt-4">
+                      <input
+                        type="text"
+                        placeholder="Plan de internet *"
+                        value={userForm.plan_internet}
+                        onChange={(e) =>
+                          setUserForm({ ...userForm, plan_internet: e.target.value })
+                        }
+                        className="w-full rounded-xl px-4 py-2"
+                        style={{ border: "2px solid rgba(0,0,0,0.06)", color: COLORS.black }}
+                      />
+
+                      <textarea
+                        placeholder="Direccion completa *"
+                        value={userForm.direccion}
+                        onChange={(e) =>
+                          setUserForm({ ...userForm, direccion: e.target.value })
+                        }
+                        rows="2"
+                        className="w-full rounded-xl px-4 py-2"
+                        style={{ border: "2px solid rgba(0,0,0,0.06)", color: COLORS.black }}
+                      />
+                    </div>
+                  </div>
+                </>
+              )}
+
+              {/* Nota informativa para técnicos y admins */}
+              {(userForm.rol === "tecnico" || userForm.rol === "admin") && (
+                <div className="bg-slate-50 border-2 border-slate-200 rounded-xl p-3">
+                  <p className="text-sm text-slate-600">
+                    ℹ️ Los {userForm.rol === "tecnico" ? "técnicos" : "administradores"} solo requieren los campos básicos
+                  </p>
+                </div>
+              )}
             </div>
 
             <div className="flex justify-end gap-3 mt-6">
               <button
-                onClick={() => setShowUserModal(false)}
+                onClick={() => {
+                  setShowUserModal(false);
+                  setEditingUser(null);
+                }}
                 className="px-4 py-2 rounded-xl"
-                style={{ border: "2px solid rgba(0,0,0,0.06)", background: COLORS.white, color: COLORS.black }}
+                style={{
+                  border: "2px solid rgba(0,0,0,0.06)",
+                  background: COLORS.white,
+                  color: COLORS.black,
+                }}
               >
-                <X className="w-4 h-4 inline" /> Cancelar
+                <X className="w-4 h-4 inline mr-1" /> Cancelar
               </button>
 
               <button

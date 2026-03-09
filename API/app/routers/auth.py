@@ -27,11 +27,17 @@ def login(request: LoginRequest, db: Session = Depends(get_db)):
     if not user or not verify_password(password, user.contraseña):
         raise HTTPException(status_code=401, detail="Credenciales incorrectas")
 
-    token = create_access_token({"sub": str(user.id), "rol": user.rol.value})
-
+    # Agrega estos prints aquí para debuggear
+    print(f"Tipo de user.rol: {type(user.rol)}")
+    print(f"Valor de user.rol: {user.rol}")
+    
+    token = create_access_token({"sub": str(user.id), "rol": user.rol})
+    
     return {
         "access_token": token,
         "token_type": "bearer",
-        "rol": user.rol.value,
+        "rol": user.rol,
         "user_id": user.id
     }
+
+
